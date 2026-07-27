@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+selia/
+
+# Build output
+out/
+dist/
+
+# Vite
+.vite/
+
+# Electron
+*.log
+release/
+build/icon.icns
+build/icon.ico
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Env
+.env
+.env.local
+
+# Agent memory
+.agent_memory/

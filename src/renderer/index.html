@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ollama</title>
+<style>
+/* ── Reset ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  /* Selia dark mode tokens */
+  --bg:       oklch(0.2036 0.0029 247.97);
+  --sidebar:  oklch(0.2366 0.0037 247.99);
+  --surf:     oklch(0.2579 0.0043 247.99);
+  --surf2:    oklch(0.3095 0.0055 248.01);
+  --surf3:    oklch(0.3879 0.0074 248.02);
+  --border:   oklch(0.308 0.0046 247.98);
+  --border2:  oklch(0.3974 0.0076 248.02);
+  --t1:       oklch(0.977 0.0007 247.83);
+  --t2:       oklch(0.7958 0.006 247.9);
+  --t3:       oklch(0.5076 0.0103 248.03);
+  /* Selia primary (blue-indigo) */
+  --accent:   oklch(0.5784 0.2057 262.95);
+  --acc2:     oklch(0.6649 0.1854 249.66);
+  --acc-dim:  oklch(0.5784 0.2057 262.95 / 0.12);
+  /* Selia semantic */
+  --red:      oklch(0.5705 0.2297 28.57);
+  --green:    oklch(0.6554 0.187 148.39);
+  --blue:     oklch(0.6649 0.1854 249.66);
+  --yellow:   oklch(0.744 0.1539 78.47);
+  /* Typography — Selia uses Inter + JetBrains Mono */
+  --font:     'Inter', ui-sans-serif, system-ui, sans-serif;
+  --mono:     'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --nav-w:    52px;
+  --side-w:   252px;
+  --radius:   0.75rem;
+}
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--t1); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button { font-family: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+button:disabled { opacity: .35; cursor: not-allowed; }
+input, textarea, select { font-family: inherit; color: inherit; background: none; border: none; outline: none; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-thumb { background: var(--surf3); border-radius: 4px; }
+.hidden { display: none !important; }
+
+/* Shared base for sidebar panel slots — JS only toggles .hidden */
+.panel { display: flex; flex-direction: column; flex: 1; overflow: hidden; min-height: 0; }
+
+/* ── App shell ─────────────────────────────────────────────────────── */
+.app { display: flex; height: 100vh; }
+
+/* ── Nav rail ──────────────────────────────────────────────────────── */
+.nav {
+  flex-shrink: 0; width: var(--nav-w);
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 44px 0 12px;
+  gap: 2px;
+  -webkit-app-region: drag;
+}
+.nav * { -webkit-app-region: no-drag; }
+.nav-logo {
+  width: 28px; height: 28px; border-radius: 8px;
+  background: var(--accent); display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 20px; flex-shrink: 0;
+}
+.nav-mode {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; color: var(--t3); transition: all .15s; position: relative;
+}
+.nav-mode svg { width: 18px; height: 18px; }
+.nav-mode span { font-size: 9px; font-weight: 500; letter-spacing: .02em; }
+.nav-mode:hover { background: var(--surf2); color: var(--t2); }
+.nav-mode.active { background: var(--acc-dim); color: var(--accent); }
+.nav-spacer { flex: 1; }
+.nav-model-btn {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--t3); transition: all .15s;
+}
+.nav-model-btn:hover { background: var(--surf2); color: var(--t2); }
+.nav-model-btn svg { width: 18px; height: 18px; }
+
+/* ── Sidebar ───────────────────────────────────────────────────────── */
+.sidebar {
+  flex-shrink: 0; width: var(--side-w);
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.side-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 14px 10px;
+  -webkit-app-region: drag;
+}
+.side-header * { -webkit-app-region: no-drag; }
+.side-title { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
+.side-icon-btn {
+  width: 24px; height: 24px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--t3); transition: all .12s;
+}
+.side-icon-btn:hover { background: var(--surf2); color: var(--t2); }
+.side-icon-btn svg { width: 14px; height: 14px; }
+
+/* ── Chat list ─────────────────────────────────────────────────────── */
+.chat-list-wrap { flex: 1; overflow-y: auto; padding: 2px 6px 8px; }
+.chat-group-label {
+  font-size: 10px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--t3);
+  padding: 8px 8px 4px;
+}
+.chat-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 7px;
+  cursor: pointer; position: relative; transition: background .1s;
+  color: var(--t2);
+}
+.chat-item:hover { background: var(--surf2); color: var(--t1); }
+.chat-item.active { background: var(--surf3); color: var(--t1); }
+.chat-item-icon { flex-shrink: 0; opacity: .5; }
+.chat-item-icon svg { width: 14px; height: 14px; display: block; }
+.chat-item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.chat-item-pin { font-size: 9px; color: var(--accent); flex-shrink: 0; }
+.chat-item-menu {
+  display: none; position: absolute; right: 6px;
+  width: 20px; height: 20px; border-radius: 4px;
+  align-items: center; justify-content: center; color: var(--t3);
+}
+.chat-item:hover .chat-item-menu { display: flex; }
+.chat-item-menu:hover { background: var(--surf3); color: var(--t2); }
+
+/* ── Main area ─────────────────────────────────────────────────────── */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+
+/* View toggle */
+.view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* ── Chat top bar ──────────────────────────────────────────────────── */
+.chat-topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 18px; height: 44px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+.chat-topbar * { -webkit-app-region: no-drag; }
+.chat-topbar-title { flex: 1; font-size: 0.875rem; font-weight: 500; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-btn {
+  height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--border2); color: var(--t2); background: var(--surf);
+  display: flex; align-items: center; gap: 5px; transition: all .12s; flex-shrink: 0;
+}
+.topbar-btn:hover { border-color: var(--accent); color: var(--accent); }
+.topbar-btn svg { width: 12px; height: 12px; }
+
+/* ── Messages ──────────────────────────────────────────────────────── */
+.messages-scroll { flex: 1; overflow-y: auto; padding: 24px 0 8px; }
+.messages-inner { max-width: 720px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 2px; }
+
+/* Welcome */
+.welcome {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 60px 20px; text-align: center; color: var(--t3);
+  min-height: 60vh;
+}
+.welcome-logo { font-size: 36px; opacity: .3; margin-bottom: 4px; }
+.welcome-title { font-size: 22px; font-weight: 600; color: var(--t2); }
+.welcome-sub { font-size: 13px; color: var(--t3); }
+.welcome-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; max-width: 480px; }
+.welcome-chip {
+  background: var(--surf); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 7px 14px; font-size: 12.5px; color: var(--t2); cursor: pointer;
+  transition: all .12s; text-align: left;
+}
+.welcome-chip:hover { border-color: var(--accent); color: var(--t1); }
+
+/* Messages */
+.msg { display: flex; flex-direction: column; padding: 8px 0; }
+.msg-user { align-items: flex-end; }
+.msg-assistant { align-items: flex-start; }
+.msg-bubble-user {
+  max-width: 78%; background: var(--accent); color: #fff;
+  border-radius: 16px 16px 4px 16px; padding: 10px 15px;
+  font-size: 0.875rem; white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+}
+.msg-bubble-assistant {
+  max-width: 94%;
+  font-size: 0.875rem; line-height: 1.7; color: var(--t1);
+  white-space: pre-wrap; word-break: break-word;
+}
+/* Code blocks in assistant msg */
+.msg-bubble-assistant pre {
+  background: var(--surf); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; overflow-x: auto; font-family: var(--mono);
+  font-size: 12px; line-height: 1.6; margin: 8px 0;
+}
+.msg-bubble-assistant code { font-family: var(--mono); font-size: 12px; background: var(--surf2); border-radius: 4px; padding: 1px 5px; }
+.msg-bubble-assistant h1, .msg-bubble-assistant h2, .msg-bubble-assistant h3 { font-size: 14px; font-weight: 600; margin: 10px 0 4px; }
+.msg-bubble-assistant ul, .msg-bubble-assistant ol { padding-left: 18px; margin: 4px 0; }
+.msg-bubble-assistant li { margin: 2px 0; }
+.msg-bubble-assistant p { margin: 4px 0; }
+.msg-bubble-assistant strong { font-weight: 600; }
+.msg-error { color: var(--red); font-size: 12.5px; padding: 8px 0; }
+
+/* Streaming */
+.msg-streaming {
+  max-width: 94%; font-size: 0.875rem; line-height: 1.7;
+  color: var(--t1); white-space: pre-wrap; word-break: break-word;
+}
+.cursor { display: inline-block; width: 2px; height: 1em; background: var(--accent); vertical-align: text-bottom; margin-left: 1px; animation: blink .8s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Tool uses section (inside assistant msg) */
+.msg-tools {
+  margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; background: var(--surf);
+}
+.msg-tools-toggle {
+  display: flex; align-items: center; gap: 6px; padding: 7px 11px;
+  font-size: 11.5px; color: var(--t3); cursor: pointer; user-select: none;
+  transition: color .1s;
+}
+.msg-tools-toggle:hover { color: var(--t2); }
+.msg-tools-toggle svg { width: 12px; height: 12px; flex-shrink: 0; }
+.msg-tools-list { display: none; border-top: 1px solid var(--border); }
+.msg-tools-list.open { display: block; }
+.msg-tool-item { padding: 8px 11px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.msg-tool-item:last-child { border-bottom: none; }
+.msg-tool-name { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
+.msg-tool-result {
+  font-family: var(--mono); font-size: 10.5px; color: var(--t3);
+  max-height: 120px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+}
+
+/* Active tool indicator */
+.tool-indicator {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 0; font-size: 12px; color: var(--t3);
+}
+.tool-indicator svg { width: 14px; height: 14px; animation: spin .8s linear infinite; color: var(--accent); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Composer ──────────────────────────────────────────────────────── */
+.composer-wrap { padding: 12px 20px 16px; flex-shrink: 0; }
+.composer-inner { max-width: 720px; margin: 0 auto; }
+.composer-box {
+  border: 1.5px solid var(--border2); border-radius: 14px;
+  background: var(--surf); padding: 12px 14px 10px;
+  transition: border-color .2s;
+}
+.composer-box:focus-within { border-color: var(--accent); }
+.composer-ta {
+  width: 100%; background: transparent; color: var(--t1); resize: none;
+  font-size: 0.875rem; min-height: 48px; max-height: 200px; line-height: 1.55;
+  caret-color: var(--accent);
+}
+.composer-ta::placeholder { color: var(--t3); }
+.composer-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.composer-hint { font-size: 11px; color: var(--t3); }
+.send-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+}
+.send-btn:hover:not(:disabled) { background: var(--acc2); transform: scale(1.05); }
+.send-btn:disabled { background: var(--surf3); }
+.send-btn svg { width: 14px; height: 14px; }
+
+/* ── Brain mode ────────────────────────────────────────────────────── */
+.brain-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; height: 44px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+.brain-topbar * { -webkit-app-region: no-drag; }
+.brain-topbar-title { font-size: 0.875rem; font-weight: 500; color: var(--t1); }
+.brain-extract-btn {
+  height: 28px; padding: 0 12px; border-radius: 7px; font-size: 12px; font-weight: 500;
+  background: var(--acc-dim); color: var(--accent); border: 1px solid oklch(0.5784 0.2057 262.95 / 0.25);
+  transition: all .12s;
+}
+.brain-extract-btn:hover { background: oklch(0.5784 0.2057 262.95 / 0.2); }
+.mem-tabs {
+  display: flex; gap: 2px; padding: 10px 16px 0; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.mem-tab {
+  padding: 6px 12px; font-size: 12.5px; font-weight: 500; border-radius: 7px 7px 0 0;
+  color: var(--t3); transition: all .12s; border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.mem-tab:hover { color: var(--t2); }
+.mem-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.mem-content { flex: 1; overflow-y: auto; padding: 16px 20px; }
+.mem-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 200px; color: var(--t3); font-size: 13px; }
+.mem-section { margin-bottom: 20px; }
+.mem-section-title {
+  font-size: 10px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--t3); margin-bottom: 8px;
+}
+.mem-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surf);
+  margin-bottom: 6px; group: true;
+}
+.mem-item:hover { border-color: var(--border2); }
+.mem-item-badge {
+  padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; flex-shrink: 0; margin-top: 1px;
+}
+.badge-fact    { background: rgba(90,156,110,.12); color: var(--green); }
+.badge-note    { background: rgba(90,126,201,.12); color: var(--blue); }
+.badge-entity  { background: rgba(201,164,74,.12); color: var(--yellow); }
+.badge-summary { background: var(--acc-dim); color: var(--accent); }
+.mem-item-text {
+  flex: 1; font-size: 13px; line-height: 1.55; color: var(--t1);
+  word-break: break-word; cursor: text;
+}
+.mem-item-text[contenteditable="true"] {
+  outline: none; border-bottom: 1px dashed var(--accent);
+}
+.mem-item-actions { display: flex; gap: 4px; flex-shrink: 0; opacity: 0; transition: opacity .12s; }
+.mem-item:hover .mem-item-actions { opacity: 1; }
+.mem-action-btn {
+  width: 22px; height: 22px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  color: var(--t3); transition: all .1s;
+}
+.mem-action-btn:hover { background: var(--surf3); color: var(--t2); }
+.mem-action-btn.pin.active { color: var(--accent); }
+.mem-action-btn svg { width: 12px; height: 12px; }
+.mem-add-row { display: flex; gap: 8px; margin-top: 12px; }
+.mem-add-input {
+  flex: 1; background: var(--surf); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; color: var(--t1);
+  transition: border-color .15s;
+}
+.mem-add-input:focus { border-color: var(--accent); }
+.mem-add-select {
+  background: var(--surf); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 0 10px; font-size: 12px; color: var(--t2); cursor: pointer;
+}
+.mem-add-btn {
+  height: 36px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+  background: var(--acc-dim); color: var(--accent); border: 1px solid oklch(0.5784 0.2057 262.95 / 0.25);
+  transition: all .12s;
+}
+.mem-add-btn:hover { background: oklch(0.5784 0.2057 262.95 / 0.2); }
+
+/* ── Code mode ─────────────────────────────────────────────────────── */
+.code-topbar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 14px; height: 36px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--sidebar); overflow-x: auto;
+  -webkit-app-region: drag;
+}
+.code-topbar * { -webkit-app-region: no-drag; }
+.code-tab {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px; height: 28px; border-radius: 6px;
+  font-size: 12px; color: var(--t3); cursor: pointer;
+  white-space: nowrap; flex-shrink: 0; transition: all .1s;
+}
+.code-tab:hover { background: var(--surf2); color: var(--t2); }
+.code-tab.active { background: var(--surf3); color: var(--t1); }
+.code-tab-close { opacity: 0; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+.code-tab:hover .code-tab-close { opacity: 1; }
+.code-tab-close:hover { background: var(--surf); }
+.code-tab-close svg { width: 9px; height: 9px; }
+.code-area { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.code-editor {
+  flex: 1; width: 100%; background: var(--bg); color: var(--t1);
+  font-family: var(--mono); font-size: 13px; line-height: 1.65;
+  padding: 16px 20px; resize: none; border: none;
+  white-space: pre; overflow: auto; tab-size: 2;
+}
+.code-editor::placeholder { color: var(--t3); }
+.code-no-file {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; height: 100%; color: var(--t3); font-size: 13px;
+}
+.code-statusbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px; height: 26px; border-top: 1px solid var(--border);
+  background: var(--sidebar); font-size: 11px; color: var(--t3); flex-shrink: 0;
+}
+.code-statusbar-actions { display: flex; gap: 8px; }
+.code-status-btn {
+  font-size: 11px; color: var(--t3); padding: 0 6px; border-radius: 4px; height: 20px;
+  display: flex; align-items: center; transition: all .1s;
+}
+.code-status-btn:hover { background: var(--surf2); color: var(--t2); }
+
+/* File tree in sidebar */
+.file-tree-wrap { flex: 1; overflow-y: auto; padding: 4px 4px 8px; }
+.ft-node { user-select: none; }
+.ft-row {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 8px; border-radius: 5px; cursor: pointer;
+  font-size: 12.5px; color: var(--t2); transition: background .1s;
+  overflow: hidden;
+}
+.ft-row:hover { background: var(--surf2); color: var(--t1); }
+.ft-row.active { background: var(--surf3); color: var(--t1); }
+.ft-row svg { width: 13px; height: 13px; flex-shrink: 0; }
+.ft-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-children { display: none; }
+.ft-children.open { display: block; }
+
+/* ── Model dropdown ────────────────────────────────────────────────── */
+.model-dd {
+  position: fixed; background: var(--surf); border: 1px solid var(--border2); border-radius: 10px;
+  min-width: 220px; max-height: 280px; overflow-y: auto;
+  box-shadow: 0 8px 28px rgba(0,0,0,.5); z-index: 999; display: none;
+}
+.model-dd.open { display: block; }
+.model-opt {
+  padding: 9px 14px; font-size: 12.5px; color: var(--t2); cursor: pointer;
+  border-bottom: 1px solid var(--border); transition: background .1s;
+}
+.model-opt:last-child { border-bottom: none; }
+.model-opt:hover { background: var(--surf2); color: var(--t1); }
+.model-opt.active { color: var(--accent); font-weight: 600; }
+.model-empty { padding: 12px 14px; font-size: 12px; color: var(--t3); }
+
+/* ── Context menu ──────────────────────────────────────────────────── */
+.ctx-menu {
+  position: fixed; background: var(--surf); border: 1px solid var(--border2); border-radius: 8px;
+  min-width: 160px; box-shadow: 0 6px 20px rgba(0,0,0,.45); z-index: 1000; display: none; overflow: hidden;
+}
+.ctx-menu.open { display: block; }
+.ctx-item {
+  padding: 8px 14px; font-size: 12.5px; color: var(--t2); cursor: pointer;
+  transition: background .1s; display: flex; align-items: center; gap: 8px;
+}
+.ctx-item:hover { background: var(--surf2); color: var(--t1); }
+.ctx-item.danger:hover { background: oklch(0.5705 0.2297 28.57 / 0.12); color: var(--red); }
+.ctx-sep { height: 1px; background: var(--border); margin: 3px 0; }
+
+/* ── Modal ─────────────────────────────────────────────────────────── */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 1001;
+  display: none; align-items: center; justify-content: center;
+}
+.modal-bg.open { display: flex; }
+.modal {
+  background: var(--surf); border: 1px solid var(--border2); border-radius: 12px;
+  padding: 20px; width: 340px; display: flex; flex-direction: column; gap: 14px;
+}
+.modal h3 { font-size: 14px; font-weight: 600; }
+.modal-input {
+  background: var(--surf2); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; color: var(--t1); width: 100%;
+  transition: border-color .15s;
+}
+.modal-input:focus { border-color: var(--accent); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-btn {
+  height: 32px; padding: 0 14px; border-radius: 7px; font-size: 12.5px; font-weight: 500;
+  border: 1px solid var(--border2); color: var(--t2); background: var(--surf2); transition: all .12s;
+}
+.modal-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.modal-btn.primary:hover { background: var(--acc2); }
+.modal-btn:hover { border-color: var(--border2); color: var(--t1); }
+
+/* ── Animations ────────────────────────────────────────────────────── */
+@keyframes fadeUp { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+.msg { animation: fadeUp .15s ease; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Nav rail -->
+  <nav class="nav">
+    <div class="nav-logo">O</div>
+    <button class="nav-mode active" data-mode="chat" title="Chat">
+      <svg viewBox="0 0 20 20" fill="none"><path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H6l-4 3V5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span>Chat</span>
+    </button>
+    <button class="nav-mode" data-mode="brain" title="Brain">
+      <svg viewBox="0 0 20 20" fill="none"><ellipse cx="10" cy="10" rx="7" ry="5.5" stroke="currentColor" stroke-width="1.5"/><path d="M6 10c0-2 1-3.5 4-3.5s4 1.5 4 3.5" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="9" r="1" fill="currentColor"/><circle cx="13" cy="9" r="1" fill="currentColor"/></svg>
+      <span>Brain</span>
+    </button>
+    <button class="nav-mode" data-mode="code" title="Code">
+      <svg viewBox="0 0 20 20" fill="none"><path d="M7 7l-3 3 3 3M13 7l3 3-3 3M11 5l-2 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Code</span>
+    </button>
+    <div class="nav-spacer"></div>
+    <button class="nav-model-btn" id="modelNavBtn" title="Model">
+      <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 7v3l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+  </nav>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <!-- Chat panel -->
+    <div id="panelChat" class="panel">
+      <div class="side-header">
+        <span class="side-title">Chats</span>
+        <button class="side-icon-btn" id="newChatBtn" title="New chat">
+          <svg viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="chat-list-wrap" id="chatListWrap"><!-- rendered by JS --></div>
+    </div>
+
+    <!-- Brain panel -->
+    <div id="panelBrain" class="panel hidden">
+      <div class="side-header">
+        <span class="side-title">Memory</span>
+      </div>
+      <div class="chat-list-wrap" id="brainChatListWrap"><!-- same list, rendered by JS --></div>
+    </div>
+
+    <!-- Code panel -->
+    <div id="panelCode" class="panel hidden">
+      <div class="side-header">
+        <span class="side-title" id="codeProjectName">Files</span>
+        <button class="side-icon-btn" id="openFolderBtn" title="Open folder">
+          <svg viewBox="0 0 16 16" fill="none"><path d="M1.5 4.5h4l1.5 2H14v7H1.5V4.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="file-tree-wrap" id="fileTreeWrap"><!-- rendered by JS --></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Chat view -->
+    <div class="view" id="viewChat">
+      <div class="chat-topbar">
+        <span class="chat-topbar-title" id="chatTopTitle">New Chat</span>
+        <button class="topbar-btn" id="modelTopBtn">
+          <svg viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/></svg>
+          <span id="modelTopLabel">Model</span>
+          <span style="font-size:8px;opacity:.5">▾</span>
+        </button>
+      </div>
+
+      <div class="messages-scroll" id="messagesScroll">
+        <div class="messages-inner" id="messagesInner">
+          <div class="welcome" id="welcomeEl">
+            <div class="welcome-logo">◎</div>
+            <div class="welcome-title">How can I help?</div>
+            <div class="welcome-sub">Chat with a local AI, explore memory, or work on code</div>
+            <div class="welcome-chips">
+              <button class="welcome-chip" data-q="What files are in the working directory?">📁 Explore working directory</button>
+              <button class="welcome-chip" data-q="Write a Python hello world script and save it">📝 Create a script</button>
+              <button class="welcome-chip" data-q="Show running docker containers">🐳 Docker containers</button>
+              <button class="welcome-chip" data-q="Explain this project structure">🔍 Explain project</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-inner">
+          <div class="composer-box">
+            <textarea class="composer-ta" id="composerTa" placeholder="Ask anything…" rows="2"></textarea>
+            <div class="composer-row">
+              <span class="composer-hint">↵ Send · ⇧↵ Newline</span>
+              <button class="send-btn" id="sendBtn" disabled>
+                <svg viewBox="0 0 14 14" fill="none"><path d="M7 11V3M3 7l4-4 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Brain view -->
+    <div class="view hidden" id="viewBrain">
+      <div class="brain-topbar">
+        <span class="brain-topbar-title" id="brainChatName">Select a chat to see memory</span>
+        <button class="brain-extract-btn" id="extractBtn">✦ Extract from conversation</button>
+      </div>
+      <div class="mem-tabs" id="memTabs">
+        <button class="mem-tab active" data-tab="all">All</button>
+        <button class="mem-tab" data-tab="fact">Facts</button>
+        <button class="mem-tab" data-tab="note">Notes</button>
+        <button class="mem-tab" data-tab="entity">Entities</button>
+        <button class="mem-tab" data-tab="summary">Summary</button>
+      </div>
+      <div class="mem-content" id="memContent">
+        <div class="mem-empty">Select a chat from the sidebar to view its memory</div>
+      </div>
+      <div style="padding:0 20px 16px;flex-shrink:0;border-top:1px solid var(--border);">
+        <div class="mem-add-row" style="padding-top:12px;">
+          <input class="mem-add-input" id="memAddInput" placeholder="Add memory…">
+          <select class="mem-add-select" id="memAddType">
+            <option value="fact">Fact</option>
+            <option value="note">Note</option>
+            <option value="entity">Entity</option>
+            <option value="summary">Summary</option>
+          </select>
+          <button class="mem-add-btn" id="memAddBtn">Add</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Code view -->
+    <div class="view hidden" id="viewCode">
+      <div class="code-topbar" id="codeTabs">
+        <span style="font-size:11px;color:var(--t3);white-space:nowrap;">No file open</span>
+      </div>
+      <div class="code-area">
+        <div class="code-no-file" id="codeNoFile">
+          <svg viewBox="0 0 40 40" fill="none" width="40" height="40" style="opacity:.2"><rect x="8" y="4" width="24" height="32" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M14 13h12M14 19h8M14 25h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>Open a file from the sidebar</span>
+        </div>
+        <textarea class="code-editor hidden" id="codeEditor" spellcheck="false" placeholder="// code"></textarea>
+      </div>
+      <div class="code-statusbar">
+        <span id="codeFilePath" style="font-family:var(--mono);">—</span>
+        <div class="code-statusbar-actions">
+          <button class="code-status-btn" id="saveFileBtn">Save</button>
+          <button class="code-status-btn" id="askAiAboutFileBtn">Ask AI →</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Model dropdown -->
+<div class="model-dd" id="modelDd">
+  <div class="model-empty">Loading…</div>
+</div>
+
+<!-- Context menu -->
+<div class="ctx-menu" id="ctxMenu"></div>
+
+<!-- Rename modal -->
+<div class="modal-bg" id="renameBg">
+  <div class="modal">
+    <h3>Rename chat</h3>
+    <input class="modal-input" id="renameInput" placeholder="Chat name…">
+    <div class="modal-actions">
+      <button class="modal-btn" id="renameCancelBtn">Cancel</button>
+      <button class="modal-btn primary" id="renameConfirmBtn">Rename</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  STATE & STORAGE
+// ═══════════════════════════════════════════════════════════
+
+const db = {
+  getChats()          { try { return JSON.parse(localStorage.getItem('chats')||'[]'); } catch { return []; } },
+  saveChats(v)        { localStorage.setItem('chats', JSON.stringify(v)); },
+  getMsgs(id)         { try { return JSON.parse(localStorage.getItem('msgs:'+id)||'[]'); } catch { return []; } },
+  saveMsgs(id,v)      { localStorage.setItem('msgs:'+id, JSON.stringify(v)); },
+  getMem(id)          { try { return JSON.parse(localStorage.getItem('mem:'+id)||'[]'); } catch { return []; } },
+  saveMem(id,v)       { localStorage.setItem('mem:'+id, JSON.stringify(v)); },
+};
+
+const S = {
+  mode:          'chat',
+  chats:         db.getChats(),
+  currentChatId: null,
+  currentModel:  '',
+  models:        [],
+  cwd:           '',
+  running:       false,
+  // live stream state
+  streamChatId:  null,
+  streamText:    '',
+  activeTool:    '',
+  liveToolUses:  [],
+  // brain
+  brainChatId:   null,
+  memTab:        'all',
+  // code
+  openFiles:     [],   // [{path, name, content, dirty}]
+  activeFilePath: null,
+};
+
+function uid() { return Math.random().toString(36).slice(2)+Date.now().toString(36); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ═══════════════════════════════════════════════════════════
+//  MARKDOWN (minimal)
+// ═══════════════════════════════════════════════════════════
+
+function renderMd(text) {
+  const blocks = [];
+  text = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const i = blocks.length;
+    blocks.push(`<pre><code class="lang-${esc(lang)}">${esc(code.trimEnd())}</code></pre>`);
+    return `\x00${i}\x00`;
+  });
+  text = text.replace(/`([^`]+)`/g, (_, c) => `<code>${esc(c)}</code>`);
+  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  text = text.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  text = text.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  text = text.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  text = text.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+  text = text.replace(/(<li>[\s\S]+?<\/li>)/g, '<ul>$1</ul>');
+  text = text.replace(/\x00(\d+)\x00/g, (_, i) => blocks[+i]);
+  text = text.split(/\n\n+/).map(p => p.trim() ? `<p>${p.replace(/\n/g,'<br>')}</p>` : '').join('');
+  return text;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CHAT MANAGEMENT
+// ═══════════════════════════════════════════════════════════
+
+function createChat(title) {
+  const c = { id: uid(), title: title || 'New Chat', pinned: false, createdAt: Date.now() };
+  S.chats.unshift(c);
+  db.saveChats(S.chats);
+  return c;
+}
+
+function deleteChat(id) {
+  S.chats = S.chats.filter(c => c.id !== id);
+  db.saveChats(S.chats);
+  localStorage.removeItem('msgs:'+id);
+  localStorage.removeItem('mem:'+id);
+  if (S.currentChatId === id) {
+    S.currentChatId = S.chats[0]?.id ?? null;
+  }
+  renderChatList();
+  renderMessages();
+}
+
+function pinChat(id) {
+  const c = S.chats.find(c => c.id === id);
+  if (c) { c.pinned = !c.pinned; db.saveChats(S.chats); renderChatList(); }
+}
+
+function renameChat(id, title) {
+  const c = S.chats.find(c => c.id === id);
+  if (c && title.trim()) { c.title = title.trim(); db.saveChats(S.chats); renderChatList(); }
+}
+
+function selectChat(id) {
+  S.currentChatId = id;
+  renderChatList();
+  renderMessages();
+  document.getElementById('chatTopTitle').textContent = S.chats.find(c=>c.id===id)?.title || 'Chat';
+  document.getElementById('welcomeEl').style.display = db.getMsgs(id).length ? 'none' : '';
+}
+
+function autoTitle(chatId, text) {
+  const c = S.chats.find(c => c.id === chatId);
+  if (c && c.title === 'New Chat') {
+    c.title = text.slice(0,40) + (text.length>40?'…':'');
+    db.saveChats(S.chats);
+    renderChatList();
+    document.getElementById('chatTopTitle').textContent = c.title;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER CHAT LIST
+// ═══════════════════════════════════════════════════════════
+
+function renderChatList() {
+  const wrap = document.getElementById('chatListWrap');
+  const brainWrap = document.getElementById('brainChatListWrap');
+  const pinned = S.chats.filter(c => c.pinned);
+  const recent = S.chats.filter(c => !c.pinned);
+
+  const html = (chats, mode) => {
+    if (!chats.length && !S.chats.length) return '<div style="padding:12px 16px;font-size:12px;color:var(--t3)">No chats yet</div>';
+    let out = '';
+    if (pinned.length && mode !== 'pinned') {
+      out += `<div class="chat-group-label">Pinned</div>`;
+      out += pinned.map(c => chatItemHtml(c, mode)).join('');
+      if (recent.length) out += `<div class="chat-group-label">Recent</div>`;
+    }
+    out += (mode === 'pinned' ? pinned : recent).map(c => chatItemHtml(c, mode)).join('');
+    return out;
+  };
+
+  const chatItemHtml = (c, mode) => {
+    const active = mode === 'brain' ? S.brainChatId === c.id : S.currentChatId === c.id;
+    return `<div class="chat-item ${active?'active':''}" data-id="${c.id}" data-mode="${mode}">
+      <div class="chat-item-icon"><svg viewBox="0 0 16 16" fill="none"><path d="M2 3.5h12a1 1 0 011 1v6a1 1 0 01-1 1H5L2 13.5v-9a1 1 0 011-1z" stroke="currentColor" stroke-width="1.2"/></svg></div>
+      <div class="chat-item-name">${esc(c.title)}</div>
+      ${c.pinned ? '<div class="chat-item-pin">●</div>' : ''}
+      <button class="chat-item-menu" data-id="${c.id}">
+        <svg viewBox="0 0 14 14" width="12" height="12" fill="currentColor"><circle cx="7" cy="3" r="1.2"/><circle cx="7" cy="7" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>
+      </button>
+    </div>`;
+  };
+
+  const allHtml = () => {
+    if (!S.chats.length) return '<div style="padding:12px 16px;font-size:12px;color:var(--t3)">No chats yet</div>';
+    let out = '';
+    if (pinned.length) {
+      out += `<div class="chat-group-label">Pinned</div>` + pinned.map(c => chatItemHtml(c, 'chat')).join('');
+    }
+    if (recent.length) {
+      if (pinned.length) out += `<div class="chat-group-label">Recent</div>`;
+      out += recent.map(c => chatItemHtml(c, 'chat')).join('');
+    }
+    return out;
+  };
+
+  wrap.innerHTML = allHtml();
+  brainWrap.innerHTML = S.chats.map(c => chatItemHtml(c, 'brain')).join('') || '<div style="padding:12px 16px;font-size:12px;color:var(--t3)">No chats</div>';
+}
+
+// Chat item clicks
+document.addEventListener('click', e => {
+  const item = e.target.closest('.chat-item[data-id]');
+  const menuBtn = e.target.closest('.chat-item-menu[data-id]');
+  if (menuBtn) { e.stopPropagation(); showChatCtxMenu(menuBtn.dataset.id, e.clientX, e.clientY); return; }
+  if (item) {
+    const id = item.dataset.id;
+    const mode = item.dataset.mode;
+    if (mode === 'brain') { S.brainChatId = id; renderBrainView(); renderChatList(); }
+    else { selectChat(id); }
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER MESSAGES
+// ═══════════════════════════════════════════════════════════
+
+function renderMessages() {
+  const inner = document.getElementById('messagesInner');
+  const msgs = S.currentChatId ? db.getMsgs(S.currentChatId) : [];
+
+  // Clear except welcome
+  const welcome = document.getElementById('welcomeEl');
+  inner.innerHTML = '';
+  inner.appendChild(welcome);
+  welcome.style.display = msgs.length ? 'none' : '';
+
+  msgs.forEach(m => appendMsgEl(m));
+  scrollBottom();
+}
+
+function appendMsgEl(m) {
+  const inner = document.getElementById('messagesInner');
+  const el = document.createElement('div');
+  el.className = 'msg msg-' + m.role;
+  if (m.role === 'user') {
+    el.innerHTML = `<div class="msg-bubble-user">${esc(m.content)}</div>`;
+  } else if (m.role === 'error') {
+    el.innerHTML = `<div class="msg-error">⚠ ${esc(m.content)}</div>`;
+  } else {
+    let html = `<div class="msg-bubble-assistant">${renderMd(m.content)}</div>`;
+    if (m.toolUses && m.toolUses.length) {
+      const list = m.toolUses.map(t => `
+        <div class="msg-tool-item">
+          <div class="msg-tool-name">⚙ ${esc(t.name)}</div>
+          <div class="msg-tool-result">${esc(t.result.slice(0,500))}${t.result.length>500?'\n…':''}</div>
+        </div>`).join('');
+      html += `<div class="msg-tools">
+        <div class="msg-tools-toggle" onclick="this.nextSibling.classList.toggle('open');this.querySelector('svg').style.transform=this.nextSibling.classList.contains('open')?'rotate(180deg)':''">
+          <svg viewBox="0 0 12 12" fill="none" style="transition:transform .15s"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          ${m.toolUses.length} tool${m.toolUses.length>1?'s':''} used
+        </div>
+        <div class="msg-tools-list">${list}</div>
+      </div>`;
+    }
+    el.innerHTML = html;
+  }
+  inner.appendChild(el);
+}
+
+function scrollBottom() {
+  const s = document.getElementById('messagesScroll');
+  s.scrollTop = s.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STREAMING
+// ═══════════════════════════════════════════════════════════
+
+let streamEl = null;
+let toolIndicatorEl = null;
+
+function getOrCreateStreamEl() {
+  const inner = document.getElementById('messagesInner');
+  if (!streamEl) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg-assistant';
+    wrap.id = '__stream__';
+    wrap.innerHTML = '<div class="msg-streaming"></div>';
+    streamEl = wrap.querySelector('.msg-streaming');
+    inner.appendChild(wrap);
+  }
+  return streamEl;
+}
+
+function removeStreamEl() {
+  const el = document.getElementById('__stream__');
+  if (el) el.remove();
+  streamEl = null;
+}
+
+function showToolIndicator(toolName) {
+  removeToolIndicator();
+  const inner = document.getElementById('messagesInner');
+  toolIndicatorEl = document.createElement('div');
+  toolIndicatorEl.className = 'msg msg-assistant';
+  toolIndicatorEl.id = '__tool__';
+  toolIndicatorEl.innerHTML = `<div class="tool-indicator">
+    <svg viewBox="0 0 20 20" fill="none"><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5.3 5.3l1.4 1.4M13.3 13.3l1.4 1.4M5.3 14.7l1.4-1.4M13.3 6.7l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    Running <strong style="color:var(--accent);font-family:var(--mono);font-size:11px">${esc(toolName)}</strong>…
+  </div>`;
+  inner.appendChild(toolIndicatorEl);
+  scrollBottom();
+}
+
+function removeToolIndicator() {
+  const el = document.getElementById('__tool__');
+  if (el) el.remove();
+  toolIndicatorEl = null;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  AGENT UPDATE HANDLER
+// ═══════════════════════════════════════════════════════════
+
+window.api.onUpdate(u => {
+  // Only process updates for current chat (or accumulate if chatId is different)
+  const isCurrentChat = u.chatId === S.currentChatId;
+
+  S.running = u.running;
+  S.currentModel = u.currentModel;
+  if (u.models && u.models.length) S.models = u.models;
+  if (u.cwd) S.cwd = u.cwd;
+
+  document.getElementById('sendBtn').disabled = u.running;
+  document.getElementById('modelTopLabel').textContent = shortModel(u.currentModel);
+
+  if (!isCurrentChat) return;
+
+  // Streaming text
+  if (u.streaming && u.streamingText) {
+    removeToolIndicator();
+    const el = getOrCreateStreamEl();
+    el.innerHTML = esc(u.streamingText) + '<span class="cursor"></span>';
+    scrollBottom();
+  }
+
+  // Active tool
+  if (u.activeTool) {
+    removeStreamEl();
+    showToolIndicator(u.activeTool);
+  }
+
+  // Message completed
+  if (u.completedMessage !== null && u.completedMessage !== undefined) {
+    removeStreamEl();
+    removeToolIndicator();
+
+    const msgs = db.getMsgs(S.currentChatId);
+    msgs.push({ role: 'assistant', content: u.completedMessage, toolUses: u.toolUses, ts: Date.now() });
+    db.saveMsgs(S.currentChatId, msgs);
+
+    const inner = document.getElementById('messagesInner');
+    appendMsgEl(msgs[msgs.length-1]);
+    scrollBottom();
+  }
+
+  // Error
+  if (typeof u.completedMessage === 'string' && u.completedMessage.startsWith('Error:')) {
+    const msgs = db.getMsgs(S.currentChatId);
+    msgs.push({ role: 'error', content: u.completedMessage.replace('Error:','').trim(), ts: Date.now() });
+    db.saveMsgs(S.currentChatId, msgs);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  SEND MESSAGE
+// ═══════════════════════════════════════════════════════════
+
+function sendMessage(text) {
+  text = text.trim();
+  if (!text || S.running) return;
+
+  if (!S.currentChatId) {
+    const c = createChat('New Chat');
+    S.currentChatId = c.id;
+    renderChatList();
+  }
+
+  autoTitle(S.currentChatId, text);
+  document.getElementById('welcomeEl').style.display = 'none';
+
+  // Save user message
+  const msgs = db.getMsgs(S.currentChatId);
+  msgs.push({ role: 'user', content: text, ts: Date.now() });
+  db.saveMsgs(S.currentChatId, msgs);
+
+  // Render it immediately
+  const inner = document.getElementById('messagesInner');
+  appendMsgEl({ role: 'user', content: text });
+  scrollBottom();
+
+  // Send to backend
+  window.api.send(text, S.currentChatId);
+
+  // Clear textarea
+  const ta = document.getElementById('composerTa');
+  ta.value = '';
+  ta.style.height = 'auto';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  BRAIN MODE
+// ═══════════════════════════════════════════════════════════
+
+function renderBrainView() {
+  const chatId = S.brainChatId;
+  const chat = S.chats.find(c => c.id === chatId);
+  document.getElementById('brainChatName').textContent = chat ? chat.title : 'Select a chat';
+
+  if (!chatId) {
+    document.getElementById('memContent').innerHTML = '<div class="mem-empty">Select a chat from the sidebar</div>';
+    return;
+  }
+
+  renderMemory(chatId);
+}
+
+function renderMemory(chatId) {
+  const items = db.getMem(chatId);
+  const tab = S.memTab;
+  const filtered = tab === 'all' ? items : items.filter(m => m.type === tab);
+
+  const content = document.getElementById('memContent');
+
+  if (!filtered.length) {
+    content.innerHTML = `<div class="mem-empty">No ${tab === 'all' ? '' : tab + ' '}memory yet<br><span style="font-size:11px;margin-top:6px;display:block">Use "Extract from conversation" or add manually</span></div>`;
+    return;
+  }
+
+  const pinned = filtered.filter(m => m.pinned);
+  const rest = filtered.filter(m => !m.pinned);
+
+  let html = '';
+  if (pinned.length) {
+    html += `<div class="mem-section"><div class="mem-section-title">📌 Pinned</div>${pinned.map(m => memItemHtml(m)).join('')}</div>`;
+  }
+  if (rest.length) {
+    html += `<div class="mem-section">${pinned.length ? '<div class="mem-section-title">Other</div>' : ''}${rest.map(m => memItemHtml(m)).join('')}</div>`;
+  }
+
+  content.innerHTML = html;
+}
+
+function memItemHtml(m) {
+  const badges = { fact: 'badge-fact', note: 'badge-note', entity: 'badge-entity', summary: 'badge-summary' };
+  return `<div class="mem-item" data-mid="${m.id}">
+    <span class="mem-item-badge ${badges[m.type]||'badge-fact'}">${m.type}</span>
+    <div class="mem-item-text" contenteditable="false" data-mid="${m.id}">${esc(m.content)}</div>
+    <div class="mem-item-actions">
+      <button class="mem-action-btn pin ${m.pinned?'active':''}" data-mid="${m.id}" title="Pin">
+        <svg viewBox="0 0 12 12" fill="${m.pinned?'currentColor':'none'}"><path d="M9 1L3 7l2 2 6-6-2-2zM3 7L1 11M7 5l-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="mem-action-btn edit" data-mid="${m.id}" title="Edit">
+        <svg viewBox="0 0 12 12" fill="none"><path d="M8 2l2 2-6 6H2V8l6-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="mem-action-btn del" data-mid="${m.id}" title="Delete">
+        <svg viewBox="0 0 12 12" fill="none"><path d="M2 2l8 8M10 2L2 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+document.getElementById('memContent').addEventListener('click', e => {
+  const mid = e.target.closest('[data-mid]')?.dataset.mid;
+  if (!mid || !S.brainChatId) return;
+  const items = db.getMem(S.brainChatId);
+  const item = items.find(i => i.id === mid);
+  if (!item) return;
+
+  if (e.target.closest('.pin')) {
+    item.pinned = !item.pinned; db.saveMem(S.brainChatId, items); renderMemory(S.brainChatId);
+  } else if (e.target.closest('.del')) {
+    const idx = items.findIndex(i => i.id === mid);
+    items.splice(idx, 1); db.saveMem(S.brainChatId, items); renderMemory(S.brainChatId);
+  } else if (e.target.closest('.edit')) {
+    const textEl = document.querySelector(`.mem-item-text[data-mid="${mid}"]`);
+    if (textEl) {
+      textEl.contentEditable = 'true'; textEl.focus();
+      const finish = () => {
+        item.content = textEl.textContent.trim();
+        textEl.contentEditable = 'false';
+        db.saveMem(S.brainChatId, items);
+        textEl.removeEventListener('blur', finish);
+      };
+      textEl.addEventListener('blur', finish);
+    }
+  }
+});
+
+document.getElementById('memTabs').addEventListener('click', e => {
+  const tab = e.target.closest('.mem-tab')?.dataset.tab;
+  if (!tab) return;
+  S.memTab = tab;
+  document.querySelectorAll('.mem-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  if (S.brainChatId) renderMemory(S.brainChatId);
+});
+
+document.getElementById('memAddBtn').addEventListener('click', () => {
+  const input = document.getElementById('memAddInput');
+  const type = document.getElementById('memAddType').value;
+  const text = input.value.trim();
+  if (!text || !S.brainChatId) return;
+  const items = db.getMem(S.brainChatId);
+  items.push({ id: uid(), type, content: text, pinned: false, createdAt: Date.now() });
+  db.saveMem(S.brainChatId, items);
+  input.value = '';
+  renderMemory(S.brainChatId);
+});
+document.getElementById('memAddInput').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('memAddBtn').click(); });
+
+document.getElementById('extractBtn').addEventListener('click', async () => {
+  if (!S.brainChatId) return;
+  const msgs = db.getMsgs(S.brainChatId);
+  if (!msgs.length) { alert('No conversation to extract from.'); return; }
+  const text = msgs.map(m => `${m.role === 'user' ? 'User' : 'AI'}: ${m.content}`).join('\n\n');
+  document.getElementById('extractBtn').textContent = '⏳ Extracting…';
+  document.getElementById('extractBtn').disabled = true;
+  try {
+    const raw = await window.api.extractMemory(S.brainChatId, text);
+    const parsed = JSON.parse(raw);
+    const items = db.getMem(S.brainChatId);
+    const add = (type, arr) => (arr||[]).forEach(c => { if(c.trim()) items.push({ id: uid(), type, content: c.trim(), pinned: false, createdAt: Date.now() }); });
+    add('fact', parsed.facts);
+    add('note', parsed.notes);
+    add('entity', parsed.entities);
+    if (parsed.summary) add('summary', [parsed.summary]);
+    db.saveMem(S.brainChatId, items);
+    renderMemory(S.brainChatId);
+  } catch { alert('Failed to extract memory.'); }
+  document.getElementById('extractBtn').textContent = '✦ Extract from conversation';
+  document.getElementById('extractBtn').disabled = false;
+});
+
+// ═══════════════════════════════════════════════════════════
+//  CODE MODE
+// ═══════════════════════════════════════════════════════════
+
+function renderFileTree(nodes, parentEl, depth) {
+  nodes.forEach(node => {
+    const row = document.createElement('div');
+    row.className = 'ft-row';
+    row.style.paddingLeft = (8 + depth * 14) + 'px';
+    const isDir = node.type === 'directory';
+    row.innerHTML = `
+      ${isDir
+        ? `<svg viewBox="0 0 14 14" fill="none" style="color:var(--yellow)"><path d="M1.5 3.5h4l1.5 2H12v6H1.5V3.5z" stroke="currentColor" stroke-width="1.2"/></svg>`
+        : `<svg viewBox="0 0 14 14" fill="none" style="color:var(--t3)"><rect x="2" y="1" width="10" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4 5h6M4 7.5h4" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>`}
+      <span class="ft-name">${esc(node.name)}</span>`;
+
+    if (isDir && node.children && node.children.length) {
+      const childWrap = document.createElement('div');
+      childWrap.className = 'ft-children';
+      renderFileTree(node.children, childWrap, depth + 1);
+      row.addEventListener('click', () => childWrap.classList.toggle('open'));
+      const nodeWrap = document.createElement('div');
+      nodeWrap.className = 'ft-node';
+      nodeWrap.appendChild(row);
+      nodeWrap.appendChild(childWrap);
+      parentEl.appendChild(nodeWrap);
+    } else if (!isDir) {
+      row.addEventListener('click', () => openFile(node.path, node.name));
+      row.classList.toggle('active', S.activeFilePath === node.path);
+      parentEl.appendChild(row);
+    } else {
+      parentEl.appendChild(row);
+    }
+  });
+}
+
+async function loadFileTree() {
+  const tree = await window.api.getFileTree();
+  const wrap = document.getElementById('fileTreeWrap');
+  wrap.innerHTML = '';
+  if (!tree || !tree.length) {
+    wrap.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--t3)">Empty</div>';
+    return;
+  }
+  renderFileTree(tree, wrap, 0);
+}
+
+async function openFile(filePath, name) {
+  S.activeFilePath = filePath;
+  const content = await window.api.readFile(filePath);
+  let f = S.openFiles.find(f => f.path === filePath);
+  if (!f) {
+    f = { path: filePath, name, content, dirty: false };
+    S.openFiles.push(f);
+  } else {
+    f.content = content;
+  }
+  renderCodeTabs();
+  showFile(f);
+}
+
+function showFile(f) {
+  document.getElementById('codeNoFile').classList.add('hidden');
+  const ed = document.getElementById('codeEditor');
+  ed.classList.remove('hidden');
+  ed.value = f.content;
+  document.getElementById('codeFilePath').textContent = f.path;
+  // Mark dirty on edit
+  ed.oninput = () => { f.dirty = true; f.content = ed.value; renderCodeTabs(); };
+}
+
+function renderCodeTabs() {
+  const bar = document.getElementById('codeTabs');
+  if (!S.openFiles.length) {
+    bar.innerHTML = '<span style="font-size:11px;color:var(--t3);white-space:nowrap;">No file open</span>';
+    return;
+  }
+  bar.innerHTML = S.openFiles.map(f =>
+    `<div class="code-tab ${f.path===S.activeFilePath?'active':''}" data-path="${esc(f.path)}">
+      ${esc(f.name)}${f.dirty?'<span style="color:var(--accent)">•</span>':''}
+      <span class="code-tab-close" data-close="${esc(f.path)}">
+        <svg viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </span>
+    </div>`).join('');
+}
+
+document.getElementById('codeTabs').addEventListener('click', e => {
+  const close = e.target.closest('[data-close]');
+  if (close) {
+    e.stopPropagation();
+    const p = close.dataset.close;
+    S.openFiles = S.openFiles.filter(f => f.path !== p);
+    if (S.activeFilePath === p) {
+      S.activeFilePath = S.openFiles[0]?.path ?? null;
+      if (S.activeFilePath) showFile(S.openFiles[0]);
+      else { document.getElementById('codeNoFile').classList.remove('hidden'); document.getElementById('codeEditor').classList.add('hidden'); }
+    }
+    renderCodeTabs();
+    return;
+  }
+  const tab = e.target.closest('.code-tab[data-path]');
+  if (tab) {
+    S.activeFilePath = tab.dataset.path;
+    showFile(S.openFiles.find(f => f.path === S.activeFilePath));
+    renderCodeTabs();
+  }
+});
+
+document.getElementById('saveFileBtn').addEventListener('click', async () => {
+  const f = S.openFiles.find(f => f.path === S.activeFilePath);
+  if (!f) return;
+  await window.api.writeFile(f.path, f.content);
+  f.dirty = false;
+  renderCodeTabs();
+});
+
+document.getElementById('askAiAboutFileBtn').addEventListener('click', () => {
+  const f = S.openFiles.find(f => f.path === S.activeFilePath);
+  if (!f) return;
+  setMode('chat');
+  if (!S.currentChatId) {
+    const c = createChat('New Chat');
+    S.currentChatId = c.id;
+    renderChatList();
+    renderMessages();
+  }
+  const ta = document.getElementById('composerTa');
+  ta.value = `I have this file open: ${f.path}\n\n`;
+  ta.focus();
+});
+
+// ═══════════════════════════════════════════════════════════
+//  MODE SWITCHING
+// ═══════════════════════════════════════════════════════════
+
+function setMode(mode) {
+  S.mode = mode;
+
+  document.querySelectorAll('.nav-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+
+  const panels = { chat: 'panelChat', brain: 'panelBrain', code: 'panelCode' };
+  const views  = { chat: 'viewChat',  brain: 'viewBrain',  code: 'viewCode'  };
+
+  Object.entries(panels).forEach(([m, id]) => {
+    document.getElementById(id).classList.toggle('hidden', m !== mode);
+  });
+  Object.entries(views).forEach(([m, id]) => {
+    document.getElementById(id).classList.toggle('hidden', m !== mode);
+  });
+
+  if (mode === 'code') loadFileTree();
+  if (mode === 'brain') { renderBrainView(); renderChatList(); }
+}
+
+document.querySelectorAll('.nav-mode').forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+});
+
+// ═══════════════════════════════════════════════════════════
+//  CONTEXT MENU
+// ═══════════════════════════════════════════════════════════
+
+function showChatCtxMenu(chatId, x, y) {
+  const chat = S.chats.find(c => c.id === chatId);
+  const menu = document.getElementById('ctxMenu');
+  menu.innerHTML = `
+    <div class="ctx-item" data-action="pin" data-id="${chatId}">${chat?.pinned?'Unpin':'Pin'}</div>
+    <div class="ctx-item" data-action="rename" data-id="${chatId}">Rename</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" data-action="delete" data-id="${chatId}">Delete</div>`;
+  menu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 120) + 'px';
+  menu.classList.add('open');
+}
+
+document.getElementById('ctxMenu').addEventListener('click', e => {
+  const item = e.target.closest('.ctx-item[data-action]');
+  if (!item) return;
+  const { action, id } = item.dataset;
+  if (action === 'pin') pinChat(id);
+  else if (action === 'delete') deleteChat(id);
+  else if (action === 'rename') openRenameModal(id);
+  document.getElementById('ctxMenu').classList.remove('open');
+});
+
+document.addEventListener('click', () => {
+  document.getElementById('ctxMenu').classList.remove('open');
+  document.getElementById('modelDd').classList.remove('open');
+});
+
+// ═══════════════════════════════════════════════════════════
+//  RENAME MODAL
+// ═══════════════════════════════════════════════════════════
+
+let renameTargetId = null;
+
+function openRenameModal(id) {
+  renameTargetId = id;
+  const chat = S.chats.find(c => c.id === id);
+  const input = document.getElementById('renameInput');
+  input.value = chat?.title || '';
+  document.getElementById('renameBg').classList.add('open');
+  setTimeout(() => { input.focus(); input.select(); }, 50);
+}
+
+document.getElementById('renameCancelBtn').addEventListener('click', () => document.getElementById('renameBg').classList.remove('open'));
+document.getElementById('renameConfirmBtn').addEventListener('click', () => {
+  renameChat(renameTargetId, document.getElementById('renameInput').value);
+  document.getElementById('renameBg').classList.remove('open');
+});
+document.getElementById('renameInput').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('renameConfirmBtn').click(); });
+document.getElementById('renameBg').addEventListener('click', e => { if (e.target === document.getElementById('renameBg')) document.getElementById('renameBg').classList.remove('open'); });
+
+// ═══════════════════════════════════════════════════════════
+//  MODEL SELECTOR
+// ═══════════════════════════════════════════════════════════
+
+function shortModel(m) {
+  if (!m) return 'Model';
+  const parts = m.split(':');
+  const base = parts[0].split('/').pop();
+  return (base + (parts[1] && parts[1]!=='latest' ? ':'+parts[1] : '')).slice(0,22);
+}
+
+function renderModelDd() {
+  const dd = document.getElementById('modelDd');
+  if (!S.models.length) { dd.innerHTML = '<div class="model-empty">Ollama not running</div>'; return; }
+  dd.innerHTML = S.models.map(m =>
+    `<div class="model-opt ${m===S.currentModel?'active':''}" data-m="${esc(m)}">${esc(m)}</div>`).join('');
+}
+
+function openModelDd(anchor) {
+  renderModelDd();
+  const dd = document.getElementById('modelDd');
+  const rect = anchor.getBoundingClientRect();
+  dd.style.bottom = (window.innerHeight - rect.top + 6) + 'px';
+  dd.style.left = rect.left + 'px';
+  dd.style.top = 'auto';
+  dd.classList.toggle('open');
+  window.api.getModels();
+}
+
+document.getElementById('modelNavBtn').addEventListener('click', e => { e.stopPropagation(); openModelDd(e.currentTarget); });
+document.getElementById('modelTopBtn').addEventListener('click', e => { e.stopPropagation(); openModelDd(e.currentTarget); });
+
+document.getElementById('modelDd').addEventListener('click', e => {
+  const opt = e.target.closest('.model-opt');
+  if (!opt) return;
+  S.currentModel = opt.dataset.m;
+  document.getElementById('modelTopLabel').textContent = shortModel(S.currentModel);
+  window.api.setModel(S.currentModel);
+  renderModelDd();
+  document.getElementById('modelDd').classList.remove('open');
+});
+
+// ═══════════════════════════════════════════════════════════
+//  COMPOSER
+// ═══════════════════════════════════════════════════════════
+
+const ta = document.getElementById('composerTa');
+const sendBtn = document.getElementById('sendBtn');
+
+ta.addEventListener('input', () => {
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  sendBtn.disabled = !ta.value.trim() || S.running;
+});
+
+ta.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(ta.value); }
+});
+
+sendBtn.addEventListener('click', () => sendMessage(ta.value));
+
+// Welcome chips
+document.querySelectorAll('.welcome-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    ta.value = chip.dataset.q;
+    ta.focus();
+    sendBtn.disabled = false;
+  });
+});
+
+// New chat
+document.getElementById('newChatBtn').addEventListener('click', () => {
+  const c = createChat('New Chat');
+  S.currentChatId = c.id;
+  renderChatList();
+  renderMessages();
+  document.getElementById('chatTopTitle').textContent = 'New Chat';
+  setMode('chat');
+});
+
+// Open folder (code mode)
+document.getElementById('openFolderBtn').addEventListener('click', async () => {
+  const folder = await window.api.openFolder();
+  if (folder) {
+    S.cwd = folder;
+    const name = folder.split('/').pop();
+    document.getElementById('codeProjectName').textContent = name;
+    loadFileTree();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+
+(async () => {
+  // Restore last chat or create first
+  if (S.chats.length === 0) {
+    const c = createChat('New Chat');
+    S.currentChatId = c.id;
+  } else {
+    S.currentChatId = S.chats[0].id;
+  }
+
+  renderChatList();
+  renderMessages();
+  document.getElementById('chatTopTitle').textContent = S.chats.find(c=>c.id===S.currentChatId)?.title || 'Chat';
+
+  // Get backend state
+  const state = await window.api.getState().catch(() => null);
+  if (state) {
+    S.currentModel = state.currentModel;
+    S.models = state.models;
+    S.cwd = state.cwd;
+    document.getElementById('modelTopLabel').textContent = shortModel(state.currentModel);
+    document.getElementById('codeProjectName').textContent = state.cwd.split('/').pop() || 'Files';
+  }
+
+  // Refresh models in background
+  window.api.getModels().then(m => {
+    if (m && m.length) {
+      S.models = m;
+      if (!S.currentModel) S.currentModel = m[0];
+      document.getElementById('modelTopLabel').textContent = shortModel(S.currentModel);
+    }
+  });
+
+  setMode('chat');
+})();
+</script>
+</body>
+</html>
