@@ -17,7 +17,4 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  optimizeDeps: {
-    include: ['@monaco-editor/react'],
-  },
 });

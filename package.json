@@ -9,16 +9,18 @@
     "compile": "tsc -p tsconfig.json",
     "build:renderer": "vite build",
     "build": "npm run compile && npm run build:renderer",
+    "patch:native-win": "node scripts/patch-node-pty.mjs",
     "predev": "npm run compile",
     "dev:renderer": "vite",
-    "dev:electron": "npm run compile && VITE_DEV_URL=http://localhost:5173 electron .",
-    "dev": "concurrently -k \"npm run dev:renderer\" \"sleep 3 && npm run dev:electron\"",
+    "dev:electron": "npm run compile && node scripts/run-electron-dev.mjs",
+    "dev": "concurrently -k \"npm run dev:renderer\" \"node scripts/run-electron-dev.mjs --wait\"",
     "start": "npm run build && electron .",
     "icon": "node scripts/make-icon.mjs",
     "pack:mac": "npm run build && npm run icon && electron-builder --mac dmg",
-    "pack:win": "npm run build && npm run icon && electron-builder --win",
+    "pack:win": "npm run patch:native-win && npm run build && npm run icon && node scripts/run-pack-win.mjs",
     "pack:linux": "npm run build && npm run icon && electron-builder --linux",
-    "rebuild": "electron-rebuild -f -w node-pty"
+    "rebuild": "npm run patch:native-win && electron-rebuild -f -w node-pty",
+    "postinstall": "npm run patch:native-win"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -103,12 +105,6 @@
     },
     "win": {
       "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
         {
           "target": "portable",
           "arch": [
