@@ -710,7 +710,7 @@ export default function SSHView({ onOpenSettings }: { onOpenSettings?: () => voi
         <div className="shrink-0 w-px h-4 mr-1" style={{ background: 'var(--border)' }} />
 
         {/* Tabs: local shells + SSH sessions + [+] button */}
-        <div className="no-drag flex items-end flex-1 overflow-x-auto h-full">
+        <div className="no-drag flex items-end overflow-x-auto h-full shrink min-w-0">
           {/* Local shell tabs */}
           {localShells.map((shell, idx) => {
             const isActive = shell.id === activeId;
@@ -784,6 +784,9 @@ export default function SSHView({ onOpenSettings }: { onOpenSettings?: () => voi
             <Plus size={13} />
           </button>
         </div>
+
+        {/* Drag spacer — fills remaining titlebar space for window dragging */}
+        <div className="flex-1 h-full" />
       </div>
 
       {/* ── Body: sidebar + terminal ── */}
