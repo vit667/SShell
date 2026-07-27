@@ -2,6 +2,8 @@
 
 SSH client on Electron with local shell tabs, SFTP, and tunnels.
 
+![SShell preview](./preview.png)
+
 ## Development
 
 Requirements:
